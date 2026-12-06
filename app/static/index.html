@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArchVault</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --border: #dee2e6;
+      --text: #212529;
+      --muted: #6c757d;
+      --accent: #0d6efd;
+      --danger: #dc3545;
+      --ok: #198754;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    header nav a {
+      color: var(--muted);
+      text-decoration: none;
+      margin-left: 16px;
+      font-size: 14px;
+    }
+    header nav a:hover { color: var(--text); }
+    main {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .card.full { grid-column: 1 / -1; }
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 15px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .row { display: flex; gap: 8px; margin-bottom: 12px; }
+    input[type="text"], select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font: inherit;
+      font-size: 14px;
+      background: #fff;
+    }
+    textarea { min-height: 100px; resize: vertical; font-family: ui-monospace, monospace; font-size: 13px; }
+    button {
+      padding: 8px 14px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover { opacity: 0.92; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 3px;
+      background: #e9ecef;
+      color: var(--text);
+    }
+    .badge.open { background: #f8d7da; color: var(--danger); }
+    .badge.p0 { background: #fff3cd; color: #664d03; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .status { font-size: 13px; margin-top: 8px; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--danger); }
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item {
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .item-title { font-weight: 600; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ArchVault</h1>
+    <nav>
+      <span id="health-status" class="muted">Checking DB...</span>
+      <a href="/docs" target="_blank">API Docs</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card full">
+      <h2>Search Documents</h2>
+      <form id="search-form" class="row">
+        <input type="text" id="search-input" placeholder="Search RFCs, post-mortems, runbooks (e.g. latency, jwt, redis)..." required />
+        <button type="submit">Search</button>
+      </form>
+      <div id="search-results" class="list muted">Enter a query above to search indexed documents.</div>
+    </section>
+
+    <section class="card">
+      <h2>Service Context &amp; Blast Radius</h2>
+      <div class="row">
+        <select id="service-select"></select>
+        <button type="button" id="inspect-service-btn">Inspect</button>
+      </div>
+      <div id="service-details" class="muted">Select a service to view its team, open conflicts, and which services break if it fails.</div>
+    </section>
+
+    <section class="card">
+      <h2>Service Hotspots</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Service</th>
+            <th>Tier</th>
+            <th>Postmortems</th>
+            <th>Conflicts</th>
+            <th>Score</th>
+          </tr>
+        </thead>
+        <tbody id="hotspots-body">
+          <tr><td colspan="6" class="muted">Loading...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card full">
+      <h2>Ingest Document</h2>
+      <form id="ingest-form">
+        <div class="row">
+          <input type="text" id="ingest-title" placeholder="Document title (e.g. RFC-102: Cache Strategy)" required />
+          <input type="text" id="ingest-author" placeholder="Author email (e.g. dev@archvault.dev)" required />
+        </div>
+        <div class="row">
+          <input type="file" id="ingest-file" accept=".md,.txt,.rst" />
+        </div>
+        <textarea id="ingest-content" placeholder="Paste markdown or text content here, or choose a .md/.txt file above..." required></textarea>
+        <div style="margin-top: 10px; display: flex; align-items: center; gap: 12px;">
+          <button type="submit">Ingest</button>
+          <span id="ingest-status" class="status"></span>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    async function api(path, options = {}) {
+      const res = await fetch(path, options);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || "Request failed");
+      }
+      return res.json();
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str ?? "";
+      return div.innerHTML;
+    }
+
+    async function loadHealth() {
+      const el = document.getElementById("health-status");
+      try {
+        const data = await api("/health");
+        el.textContent = `DB: ${data.database}`;
+        el.style.color = "var(--ok)";
+      } catch {
+        el.textContent = "DB: offline";
+        el.style.color = "var(--danger)";
+      }
+    }
+
+    async function loadHotspots() {
+      const tbody = document.getElementById("hotspots-body");
+      try {
+        const data = await api("/v1/analytics/hotspots");
+        if (!data.items.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="muted">No services found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.items.map(item => `
+          <tr>
+            <td>#${item.rank}</td>
+            <td>${escapeHtml(item.service_name)}</td>
+            <td><span class="badge ${item.tier === "P0" ? "p0" : ""}">${escapeHtml(item.tier)}</span></td>
+            <td>${item.postmortem_count}</td>
+            <td>${item.conflict_count}</td>
+            <td><strong>${item.total_score}</strong></td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="err">${escapeHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    async function loadServices() {
+      const select = document.getElementById("service-select");
+      try {
+        const services = await api("/v1/services");
+        if (!services.length) {
+          select.innerHTML = '<option value="">No services</option>';
+          return;
+        }
+        select.innerHTML = services.map(s =>
+          `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.tier)})</option>`
+        ).join("");
+        await inspectSelectedService();
+      } catch (e) {
+        document.getElementById("service-details").textContent = e.message;
+      }
+    }
+
+    async function inspectSelectedService() {
+      const id = document.getElementById("service-select").value;
+      const container = document.getElementById("service-details");
+      if (!id) return;
+      container.textContent = "Loading...";
+      try {
+        const [ctx, blast] = await Promise.all([
+          api(`/v1/services/${id}/context`),
+          api(`/v1/services/${id}/blast-radius`)
+        ]);
+        const blastHtml = blast.impacted_services.length
+          ? blast.impacted_services.map(b =>
+              `<span class="badge">depth ${b.depth}: ${escapeHtml(b.name)}</span>`
+            ).join(" ")
+          : '<span class="muted">No other service depends on it</span>';
+
+        const conflictsHtml = ctx.open_conflicts.length
+          ? ctx.open_conflicts.map(c =>
+              `<div class="item"><span class="badge open">OPEN</span> ${escapeHtml(c.conflict_summary)}</div>`
+            ).join("")
+          : '<span class="muted">No open conflicts</span>';
+
+        container.innerHTML = `
+          <div style="margin-bottom: 8px;">
+            <strong>Team:</strong> ${escapeHtml(ctx.team.name)} (${escapeHtml(ctx.team.slack_channel)})
+            &middot; <strong>Docs:</strong> ${ctx.document_count}
+          </div>
+          <div style="margin-bottom: 10px;">
+            <strong>Impacted if it fails:</strong><br/>
+            <div style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px;">${blastHtml}</div>
+          </div>
+          <div>
+            <strong>Open Conflicts:</strong>
+            <div class="list" style="margin-top: 4px;">${conflictsHtml}</div>
+          </div>
+        `;
+      } catch (e) {
+        container.innerHTML = `<span class="err">${escapeHtml(e.message)}</span>`;
+      }
+    }
+
+    document.getElementById("inspect-service-btn").addEventListener("click", inspectSelectedService);
+    document.getElementById("service-select").addEventListener("change", inspectSelectedService);
+
+    document.getElementById("search-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = document.getElementById("search-input").value.trim();
+      const container = document.getElementById("search-results");
+      if (!q) return;
+      container.textContent = "Searching...";
+      try {
+        const data = await api(`/v1/search?q=${encodeURIComponent(q)}`);
+        if (!data.results.length) {
+          container.innerHTML = '<span class="muted">No matching documents found.</span>';
+          return;
+        }
+        container.innerHTML = data.results.map(r => `
+          <div class="item">
+            <div class="item-title">
+              <span class="badge">${escapeHtml(r.doc_type)}</span>
+              ${escapeHtml(r.title)}
+            </div>
+            <div>${escapeHtml(r.ai_summary)}</div>
+            <div class="muted">Author: ${escapeHtml(r.author)} &middot; Rank: ${r.rank.toFixed(4)}</div>
+          </div>
+        `).join("");
+      } catch (err) {
+        container.innerHTML = `<span class="err">${escapeHtml(err.message)}</span>`;
+      }
+    });
+
+    document.getElementById("ingest-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      document.getElementById("ingest-content").value = text;
+      const titleEl = document.getElementById("ingest-title");
+      if (!titleEl.value.trim()) {
+        titleEl.value = file.name.replace(/\.[^.]+$/, "");
+      }
+    });
+
+    document.getElementById("ingest-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById("ingest-status");
+      statusEl.className = "status";
+      statusEl.textContent = "Ingesting...";
+      try {
+        const res = await api("/v1/documents/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: document.getElementById("ingest-title").value.trim(),
+            author: document.getElementById("ingest-author").value.trim(),
+            raw_content: document.getElementById("ingest-content").value
+          })
+        });
+        statusEl.className = "status ok";
+        statusEl.textContent = res.deduplicated
+          ? `Deduplicated (already ingested as ${res.doc_type}).`
+          : `Ingested as ${res.doc_type} (links: ${res.linked_services.length}, deps: ${res.dependencies_created}, conflicts: ${res.conflicts_created}).`;
+        await Promise.all([loadHotspots(), inspectSelectedService()]);
+      } catch (err) {
+        statusEl.className = "status err";
+        statusEl.textContent = err.message;
+      }
+    });
+
+    loadHealth();
+    loadHotspots();
+    loadServices();
+  </script>
+</body>
+</html>
