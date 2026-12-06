@@ -1,0 +1,20 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: archvault-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-archvault}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-archvault}
+      POSTGRES_DB: ${POSTGRES_DB:-archvault}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-archvault} -d ${POSTGRES_DB:-archvault}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
